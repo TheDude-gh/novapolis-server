@@ -1,4 +1,4 @@
-/* $Id: tcp_listen.h 26046 2013-11-22 21:41:19Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -19,6 +19,7 @@
 #include "../../core/pool_type.hpp"
 #include "../../debug.h"
 #include "table/strings.h"
+#include "../luuk_db.h"
 
 #ifdef ENABLE_NETWORK
 
@@ -55,21 +56,13 @@ public:
 			SetNoDelay(s); // XXX error handling?
 
 			/* Check if the client is banned */
-			bool banned = false;
-			for (char **iter = _network_ban_list.Begin(); iter != _network_ban_list.End(); iter++) {
-				banned = address.IsInNetmask(*iter);
-				if (banned) {
-					Packet p(Tban_packet);
-					p.PrepareToSend();
-
-					DEBUG(net, 1, "[%s] Banned ip tried to join (%s), refused", Tsocket::GetName(), *iter);
-
-					if (send(s, (const char*)p.buffer, p.size, 0) < 0) {
-						DEBUG(net, 0, "send failed with error %d", GET_LAST_ERROR());
-					}
-					closesocket(s);
-					break;
-				}
+			bool banned = DB_IsBanned(address);
+			if (banned) {
+				Packet p(Tban_packet);
+				p.PrepareToSend();
+				send(s, (const char*)p.buffer, p.size, 0);
+				closesocket(s);
+				break;
 			}
 			/* If this client is banned, continue with next client */
 			if (banned) continue;

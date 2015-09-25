@@ -1,4 +1,4 @@
-/* $Id: town.h 27105 2015-01-01 21:25:42Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -88,6 +88,25 @@ struct Town : TownPool::PoolItem<&_town_pool> {
 	uint32 cargo_produced;           ///< Bitmap of all cargoes produced by houses in this town.
 	AcceptanceMatrix cargo_accepted; ///< Bitmap of cargoes accepted by houses for each 4*4 map square of the town.
 	uint32 cargo_accepted_total;     ///< NOSAVE: Bitmap of all cargoes accepted by houses in this town.
+
+	/* GOAL BEGIN */
+	/* amounts in storage */
+	int storage[NUM_CARGO]; //storage for cargos
+	uint16 act_cargo[NUM_CARGO]; //delivered previous month
+	uint16 new_act_cargo[NUM_CARGO]; //delivered this month
+	uint32 total_act_cargo[NUM_CARGO]; //delivered from the beggining
+	bool cargo[NUM_CARGO]; //only for msg when town growth
+
+	byte owner;	//CB, owner company index
+	Company *owner_company; //company which claimed this town
+	bool growing;//CB flag that town grows or not
+	byte growtype; //CB - info missing supplies for GS,  bit - 0 : fresh; 1 : service; 2 : cargo;
+	uint rebuilded_house_count;//CB counter to indicate when rebuild house
+	uint months_with_water[MAX_COMPANIES]; //hero quest
+	uint months_with_food[MAX_COMPANIES];  //hero quest
+	bool water_this_month[MAX_COMPANIES];  //hero quest
+	bool food_this_month[MAX_COMPANIES];   //hero quest
+	/* GOAL END */
 
 	uint16 time_until_rebuild;     ///< time until we rebuild a house
 

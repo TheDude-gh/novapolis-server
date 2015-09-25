@@ -1,4 +1,4 @@
-/* $Id: station_cmd.cpp 27178 2015-03-07 18:27:01Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -1382,6 +1382,11 @@ CommandCost CmdBuildRailStation(TileIndex tile_org, DoCommandFlag flags, uint32 
 		InvalidateWindowData(WC_SELECT_STATION, 0, 0);
 		InvalidateWindowData(WC_STATION_LIST, st->owner, 0);
 		SetWindowWidgetDirty(WC_STATION_VIEW, st->index, WID_SV_TRAINS);
+
+		if (_settings_client.network.first_station_protection && Company::IsValidID(_current_company) && Company::GetIfValid(_current_company)->first_station == INVALID_STATION) {
+			Company *c = Company::GetIfValid(_current_company);
+			c->first_station = st->index;
+		}
 		DirtyCompanyInfrastructureWindows(st->owner);
 	}
 

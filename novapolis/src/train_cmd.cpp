@@ -1,4 +1,4 @@
-/* $Id: train_cmd.cpp 27134 2015-02-01 20:54:24Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -646,6 +646,9 @@ static CommandCost CmdBuildRailWagon(TileIndex tile, DoCommandFlag flags, const 
 
 		_new_vehicle_id = v->index;
 
+		v->replaced = false;
+		v->tile_from_depot = tile;
+
 		v->UpdatePosition();
 		v->First()->ConsistChanged(CCF_ARRANGE);
 		UpdateTrainGroupID(v->First());
@@ -780,6 +783,9 @@ CommandCost CmdBuildRailVehicle(TileIndex tile, DoCommandFlag flags, const Engin
 
 		v->SetFrontEngine();
 		v->SetEngine();
+
+		v->replaced = false;
+		v->tile_from_depot = tile;
 
 		v->UpdatePosition();
 
@@ -2971,6 +2977,10 @@ static uint TrainCrashed(Train *v)
 
 	/* do not crash train twice */
 	if (!(v->vehstatus & VS_CRASHED)) {
+		Company *c = Company::GetIfValid(v->owner);
+		if (c) {
+			c->crashed_trains++;
+		}
 		num = v->Crash();
 		AI::NewEvent(v->owner, new ScriptEventVehicleCrashed(v->index, v->tile, ScriptEventVehicleCrashed::CRASH_TRAIN));
 		Game::NewEvent(new ScriptEventVehicleCrashed(v->index, v->tile, ScriptEventVehicleCrashed::CRASH_TRAIN));
@@ -3999,6 +4009,7 @@ void Train::OnNewDay()
 			CommandCost cost(EXPENSES_TRAIN_RUN, this->GetRunningCost() * this->running_ticks / (DAYS_IN_YEAR  * DAY_TICKS));
 
 			this->profit_this_year -= cost.GetCost();
+			this->profit_this_year_direct -= cost.GetCost();
 			this->running_ticks = 0;
 
 			SubtractMoneyFromCompanyFract(this->owner, cost);

@@ -1,4 +1,4 @@
-/* $Id: network.cpp 26788 2014-09-07 14:21:16Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -40,6 +40,7 @@
 
 #include "../safeguards.h"
 
+#include "luuk.h"
 #ifdef DEBUG_DUMP_COMMANDS
 #include "../fileio_func.h"
 /** When running the server till the wait point, run as fast as we can! */
@@ -62,6 +63,8 @@ NetworkServerGameInfo _network_game_info; ///< Information about our game.
 NetworkCompanyState *_network_company_states = NULL; ///< Statistics about some companies.
 ClientID _network_own_client_id;      ///< Our client identifier.
 ClientID _redirect_console_to_client; ///< If not invalid, redirect the console output to a client.
+int _redirect_console_to_irc_client = IRC_NONE;
+char _redirect_console_to_irc_client_name[128] = "";
 bool _network_need_advertise;         ///< Whether we need to advertise.
 uint32 _network_last_advertise_frame; ///< Last time we did advertise.
 uint8 _network_reconnect;             ///< Reconnect timeout
@@ -232,6 +235,9 @@ bool NetworkCompanyIsPassworded(CompanyID company_id)
  *  (to keep it all a bit more general)
  * If 'self_send' is true, this is the client who is sending the message */
 void NetworkTextMessage(NetworkAction action, TextColour colour, bool self_send, const char *name, const char *str, int64 data)
+{
+}
+void Nic(NetworkAction action, TextColour colour, bool self_send, const char *name, const char *str, int64 data)
 {
 	StringID strid;
 	switch (action) {
@@ -720,6 +726,7 @@ bool NetworkServerStart()
 {
 	if (!_network_available) return false;
 
+	CV_MakeNewGame();
 	/* Call the pre-scripts */
 	IConsoleCmdExec("exec scripts/pre_server.scr 0");
 	if (_network_dedicated) IConsoleCmdExec("exec scripts/pre_dedicated.scr 0");
@@ -765,7 +772,7 @@ bool NetworkServerStart()
 
 	/* welcome possibly still connected admins - this can only happen on a dedicated server. */
 	if (_network_dedicated) ServerNetworkAdminSocketHandler::WelcomeAll();
-
+	IConsoleCmdExec("pause");
 	return true;
 }
 
@@ -776,13 +783,13 @@ void NetworkReboot()
 	if (_network_server) {
 		NetworkClientSocket *cs;
 		FOR_ALL_CLIENT_SOCKETS(cs) {
-			cs->SendNewGame();
+			cs->SendShutdown();
 			cs->SendPackets();
 		}
 
 		ServerNetworkAdminSocketHandler *as;
 		FOR_ALL_ACTIVE_ADMIN_SOCKETS(as) {
-			as->SendNewGame();
+			as->SendShutdown();
 			as->SendPackets();
 		}
 	}
@@ -790,6 +797,8 @@ void NetworkReboot()
 	/* For non-dedicated servers we have to kick the admins as we are not
 	 * certain that we will end up in a new network game. */
 	NetworkClose(!_network_dedicated);
+	extern void SetNetworkClientId(int id);
+	SetNetworkClientId(CLIENT_ID_FIRST); //on reboot start from first
 }
 
 /**

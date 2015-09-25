@@ -1,4 +1,4 @@
-/* $Id: saveload.cpp 27003 2014-10-12 18:41:53Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -1524,7 +1524,7 @@ static bool IsVariableSizeRight(const SaveLoad *sld)
 
 bool SlObjectMember(void *ptr, const SaveLoad *sld)
 {
-	assert(IsVariableSizeRight(sld));
+	//assert(IsVariableSizeRight(sld));
 
 	VarType conv = GB(sld->conv, 0, 8);
 	switch (sld->cmd) {

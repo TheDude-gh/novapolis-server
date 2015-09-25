@@ -1,4 +1,4 @@
-/* $Id: terraform_cmd.cpp 26902 2014-09-21 17:37:30Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -23,6 +23,7 @@
 
 #include <map>
 #include <set>
+#include "network/luuk.h"
 
 #include "safeguards.h"
 
@@ -491,6 +492,10 @@ CommandCost CmdLevelLand(TileIndex tile, DoCommandFlag flags, uint32 p1, uint32 
 		}
 
 		if (limit <= 0) break;
+	}
+
+	if (c != NULL && flags & DC_EXEC && had_success) {
+		CV_MessageTerraform(c);
 	}
 
 	delete iter;

@@ -1,4 +1,4 @@
-/* $Id: ship_cmd.cpp 27134 2015-02-01 20:54:24Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -229,6 +229,7 @@ void Ship::OnNewDay()
 	CommandCost cost(EXPENSES_SHIP_RUN, this->GetRunningCost() * this->running_ticks / (DAYS_IN_YEAR * DAY_TICKS));
 
 	this->profit_this_year -= cost.GetCost();
+	this->profit_this_year_direct -= cost.GetCost();
 	this->running_ticks = 0;
 
 	SubtractMoneyFromCompanyFract(this->owner, cost);
@@ -723,6 +724,9 @@ CommandCost CmdBuildShip(TileIndex tile, DoCommandFlag flags, const Engine *e, u
 		v->cargo_cap = e->DetermineCapacity(v);
 
 		v->InvalidateNewGRFCacheOfChain();
+
+		v->replaced = false;
+		v->tile_from_depot = tile;
 
 		v->UpdatePosition();
 	}

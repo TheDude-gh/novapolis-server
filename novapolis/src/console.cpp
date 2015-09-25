@@ -1,4 +1,4 @@
-/* $Id: console.cpp 26509 2014-04-25 15:40:32Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -17,6 +17,7 @@
 #include "debug.h"
 #include "console_func.h"
 #include "settings_type.h"
+#include "network/luuk.h"
 
 #include <stdarg.h>
 
@@ -36,6 +37,8 @@ void IConsoleInit()
 #ifdef ENABLE_NETWORK /* Initialize network only variables */
 	_redirect_console_to_client = INVALID_CLIENT_ID;
 	_redirect_console_to_admin  = INVALID_ADMIN_ID;
+	_redirect_console_to_irc_client = IRC_NONE;
+	_redirect_console_to_irc_client_name[0] = '\0';
 #endif
 
 	IConsoleGUIInit();
@@ -92,6 +95,18 @@ void IConsolePrint(TextColour colour_code, const char *string)
 	char *str;
 #ifdef ENABLE_NETWORK
 	if (_redirect_console_to_client != INVALID_CLIENT_ID) {
+		//private from IRC
+		if ((_redirect_console_to_irc_client <= CLIENT_ID_IRC_MOD) && _redirect_console_to_irc_client_name != NULL) {
+			CV_SendIRCPriv(_redirect_console_to_irc_client_name, string);
+			return;
+		}
+		//from channel IRC
+		else if (_redirect_console_to_irc_client == IRC_SERVER && _redirect_console_to_irc_client_name != NULL) {
+			CV_SendIRC(string, CLIENT_ID_SERVER, true, true, true);
+			return;
+		}
+		//client from ingame
+
 		/* Redirect the string to the client */
 		NetworkServerSendRcon(_redirect_console_to_client, colour_code, string);
 		return;

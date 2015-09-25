@@ -1,4 +1,4 @@
-/* $Id: aircraft_cmd.cpp 27134 2015-02-01 20:54:24Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -305,6 +305,9 @@ CommandCost CmdBuildAircraft(TileIndex tile, DoCommandFlag flags, const Engine *
 
 		_new_vehicle_id = v->index;
 
+		v->replaced = false;
+		v->tile_from_depot = tile;
+
 		v->pos = GetVehiclePosOnBuild(tile);
 
 		v->state = HANGAR;
@@ -433,6 +436,7 @@ void Aircraft::OnNewDay()
 	CommandCost cost(EXPENSES_AIRCRAFT_RUN, this->GetRunningCost() * this->running_ticks / (DAYS_IN_YEAR * DAY_TICKS));
 
 	this->profit_this_year -= cost.GetCost();
+	this->profit_this_year_direct -= cost.GetCost();
 	this->running_ticks = 0;
 
 	SubtractMoneyFromCompanyFract(this->owner, cost);
@@ -1255,6 +1259,10 @@ uint Aircraft::Crash(bool flooded)
  */
 static void CrashAirplane(Aircraft *v)
 {
+	Company *c = Company::GetIfValid(v->owner);
+	if (c) {
+		c->crashed_planes++;
+	}
 	CreateEffectVehicleRel(v, 4, 4, 8, EV_EXPLOSION_LARGE);
 
 	uint pass = v->Crash();

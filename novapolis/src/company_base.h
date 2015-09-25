@@ -1,4 +1,4 @@
-/* $Id: company_base.h 26081 2013-11-24 09:52:35Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -17,6 +17,9 @@
 #include "autoreplace_type.h"
 #include "tile_type.h"
 #include "settings_type.h"
+#include "cargo_type.h"
+#include "industry_type.h"
+#include "station_type.h"
 #include "group.h"
 
 /** Statistics about the economy. */
@@ -123,6 +126,46 @@ struct Company : CompanyPool::PoolItem<&_company_pool>, CompanyProperties {
 	GroupStatistics group_default[VEH_COMPANY_END];  ///< NOSAVE: Statistics for the DEFAULT_GROUP group.
 
 	CompanyInfrastructure infrastructure; ///< NOSAVE: Counts of company owned infrastructure.
+
+	/* GOAL BEGIN */
+	uint cargo_units[NUM_CARGO]; //cargo units delivered total
+	Money cargo_income[NUM_CARGO];  //cargo units income total
+	Money income_air; //income only from air
+	uint8 minigoal; //number of minigoals achieved in this company
+	uint subsidies_count; //number of won subsidies
+	uint factories_count; //number of secondary industries build
+	uint raw_industry_count; //number of primary industries build
+	uint founded_town_count; //number of funded towns
+	uint houses; //number of demolished houses in current month
+	uint trees;//growned tree count
+	Money income_steam; //income from steam engines
+	Money income_diesel; //income from diesel engines
+	Money last_year_goal_value; //last year's goal value cache
+	uint crashed_planes; //number of crashed plaines
+	uint crashed_rvs; //number of crashed vehicles
+	uint crashed_trains; //number of crashed trains
+	uint station_count; //number of stations at once, max value is always kept
+	uint train_count; //number of train at one, max value is always kept
+	uint industry_count[NUM_INDUSTRYTYPES][50]; //number of industries built of given type and layout
+	uint double_income_years; //number of years when income was doubled
+	StationID first_station; //frist staion ID for protection
+	bool accept_money; //if true, company can accept money via !donate
+	bool exclude_rank; //company accepted money and is excluded from scoring to prevent cheating
+	uint town_id; //town of claimed town in CB
+	Town *town_owned; //pointer to claimed town
+	uint16 oldpop; //current message id of town population string
+	uint idcompany; //DB company id
+	uint16 client_owner; //client who founded the company (actually first client who logins in company)
+	bool resetme; //resetme flag, if true, reset company after client leave
+	int owned_land; //how much owned land company has currently
+	uint8 max_players_at_once; //max players at once - used for points calculation
+	Money goal_value_current; //cached score value, updated daily with checkscores, use with caution only for score values
+	bool locked; //is company locked? moved from network states
+	int saved; //for how long is company saved from autoclean, moved from network states
+	uint realtime_start; //what time company started, used for scoring
+	uint cmd_good; //good commands
+	uint cmd_bad; //commands that are suspicious when they exceed good commands too much (abusing free companies)
+	/* GOAL END */
 
 	/**
 	 * Is this company a valid company, controlled by the computer (a NoAI program)?

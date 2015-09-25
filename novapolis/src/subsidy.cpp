@@ -1,4 +1,4 @@
-/* $Id: subsidy.cpp 26509 2014-04-25 15:40:32Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -27,6 +27,7 @@
 #include "string_func.h"
 
 #include "table/strings.h"
+#include "network/luuk.h"
 
 #include "safeguards.h"
 
@@ -55,6 +56,7 @@ void Subsidy::AwardTo(CompanyID company)
 	InjectDParam(1);
 
 	SetDParamStr(0, cn);
+	CV_Subsidised(company);
 	AddNewsItem(
 		STR_NEWS_SERVICE_SUBSIDY_AWARDED_HALF + _settings_game.difficulty.subsidy_multiplier,
 		NT_SUBSIDIES, NF_NORMAL,

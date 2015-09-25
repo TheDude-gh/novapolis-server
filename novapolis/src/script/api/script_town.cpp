@@ -1,4 +1,4 @@
-/* $Id: script_town.cpp 26482 2014-04-23 20:13:33Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -186,6 +186,7 @@
 	const Town *t = ::Town::Get(town_id);
 
 	if (t->growth_rate == TOWN_GROW_RATE_CUSTOM_NONE) return TOWN_GROWTH_NONE;
+	if (!HasBit(t->flags, TOWN_IS_GROWING)) return TOWN_GROWTH_NONE;
 
 	return ((t->growth_rate & ~TOWN_GROW_RATE_CUSTOM) * TOWN_GROWTH_TICKS + DAY_TICKS) / DAY_TICKS;
 }

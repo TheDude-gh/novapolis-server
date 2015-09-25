@@ -1,4 +1,4 @@
-/* $Id: template_townlist.hpp.sq 23379 2011-11-30 14:11:02Z truebrain $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -27,4 +27,13 @@ namespace SQConvert {
 	template <> inline const ScriptTownEffectList *GetParam(ForceType<const ScriptTownEffectList *>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return  (ScriptTownEffectList *)instance; }
 	template <> inline const ScriptTownEffectList &GetParam(ForceType<const ScriptTownEffectList &>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return *(ScriptTownEffectList *)instance; }
 	template <> inline int Return<ScriptTownEffectList *>(HSQUIRRELVM vm, ScriptTownEffectList *res) { if (res == NULL) { sq_pushnull(vm); return 1; } res->AddRef(); Squirrel::CreateClassInstanceVM(vm, "TownEffectList", res, NULL, DefSQDestructorCallback<ScriptTownEffectList>, true); return 1; }
+} // namespace SQConvert
+
+namespace SQConvert {
+	/* Allow ScriptTownCargoReq to be used as Squirrel parameter */
+	template <> inline ScriptTownCargoReq *GetParam(ForceType<ScriptTownCargoReq*>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return  (ScriptTownCargoReq *)instance; }
+	template <> inline ScriptTownCargoReq &GetParam(ForceType<ScriptTownCargoReq &>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return *(ScriptTownCargoReq *)instance; }
+	template <> inline const ScriptTownCargoReq *GetParam(ForceType<const ScriptTownCargoReq *>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return  (ScriptTownCargoReq *)instance; }
+	template <> inline const ScriptTownCargoReq &GetParam(ForceType<const ScriptTownCargoReq &>, HSQUIRRELVM vm, int index, SQAutoFreePointers *ptr) { SQUserPointer instance; sq_getinstanceup(vm, index, &instance, 0); return *(ScriptTownCargoReq *)instance; }
+	template <> inline int Return<ScriptTownCargoReq *>(HSQUIRRELVM vm, ScriptTownCargoReq *res) { if (res == NULL) { sq_pushnull(vm); return 1; } res->AddRef(); Squirrel::CreateClassInstanceVM(vm, "TownCargoReq", res, NULL, DefSQDestructorCallback<ScriptTownCargoReq>, true); return 1; }
 } // namespace SQConvert

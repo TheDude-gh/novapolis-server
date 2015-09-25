@@ -62,6 +62,11 @@ network/network_content.cpp
 network/network_gamelist.cpp
 network/network_server.cpp
 network/network_udp.cpp
+network/luuk.cpp
+network/bot/bot.cpp
+network/luuk_db.cpp
+network/luuk_goal.cpp
+network/luuk_cb.cpp
 openttd.cpp
 order_backup.cpp
 pbs.cpp
@@ -253,6 +258,13 @@ network/network_internal.h
 network/network_server.h
 network/network_type.h
 network/network_udp.h
+network/luuk.h
+network/bot/bot.h
+network/luuk_db.h
+network/luuk_goal.h
+network/luuk_cb.h
+network/luuk_chatcmd.h
+network/luuk_msg.h
 newgrf.h
 newgrf_airport.h
 newgrf_airporttiles.h

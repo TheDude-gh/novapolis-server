@@ -1,4 +1,4 @@
-/* $Id: network_func.h 26788 2014-09-07 14:21:16Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -33,6 +33,8 @@ extern NetworkCompanyState *_network_company_states;
 
 extern ClientID _network_own_client_id;
 extern ClientID _redirect_console_to_client;
+extern int _redirect_console_to_irc_client;
+extern char _redirect_console_to_irc_client_name[128];
 extern bool _network_need_advertise;
 extern uint32 _network_last_advertise_frame;
 extern uint8 _network_reconnect;
@@ -79,6 +81,7 @@ bool NetworkServerChangeClientName(ClientID client_id, const char *new_name);
 void NetworkServerDoMove(ClientID client_id, CompanyID company_id);
 void NetworkServerSendRcon(ClientID client_id, TextColour colour_code, const char *string);
 void NetworkServerSendChat(NetworkAction action, DestType type, int dest, const char *msg, ClientID from_id, int64 data = 0, bool from_admin = false);
+void NetworkServerSendBroadChatIRC(const char * msg);
 
 void NetworkServerKickClient(ClientID client_id);
 uint NetworkServerKickOrBanIP(ClientID client_id, bool ban);

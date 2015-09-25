@@ -1,4 +1,4 @@
-/* $Id: game_townlist.hpp.sq 23737 2012-01-03 20:37:56Z truebrain $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -34,4 +34,15 @@ void SQGSTownEffectList_Register(Squirrel *engine)
 	SQGSTownEffectList.AddConstructor<void (ScriptTownEffectList::*)(), 1>(engine, "x");
 
 	SQGSTownEffectList.PostRegister(engine);
+}
+
+template <> const char *GetClassName<ScriptTownCargoReq, ST_GS>() { return "GSTownCargoReq"; }
+
+void SQGSTownCargoReq_Register(Squirrel *engine)
+{
+	DefSQClass<ScriptTownCargoReq, ST_GS> SQGSScriptTownCargoReq("GSTownCargoReq");
+	SQGSScriptTownCargoReq.PreRegister(engine, "GSList");
+	SQGSScriptTownCargoReq.AddConstructor<void (ScriptTownCargoReq::*)(uint16 townid), 2>(engine, "1");
+
+	SQGSScriptTownCargoReq.PostRegister(engine);
 }

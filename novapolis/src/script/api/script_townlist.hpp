@@ -1,4 +1,4 @@
-/* $Id: script_townlist.hpp 23614 2011-12-19 20:57:23Z truebrain $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -34,4 +34,13 @@ public:
 	ScriptTownEffectList();
 };
 
+/**
+ * Creates a list of all cargo requirements for City Bulder
+ * @api game
+ * @ingroup ScriptList
+ */
+class ScriptTownCargoReq : public ScriptList {
+public:
+	ScriptTownCargoReq(TownID town_id);
+};
 #endif /* SCRIPT_TOWNLIST_HPP */

@@ -1,4 +1,4 @@
-/* $Id: network_base.h 22423 2011-05-04 20:24:23Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -30,6 +30,10 @@ struct NetworkClientInfo : NetworkClientInfoPool::PoolItem<&_networkclientinfo_p
 	byte client_lang;                               ///< The language of the client
 	CompanyID client_playas;                        ///< As which company is this client playing (CompanyID)
 	Date join_date;                                 ///< Gamedate the client has joined
+	uint16 player_id;                               ///< +DB player ID
+	uint player_activity;                           ///< +Command count of player
+	Date last_activity;                             ///< +When client was last active
+	uint8 player_role;                              ///< +Player role: admin=3/mod=5/client=1/player=0
 
 	/**
 	 * Create a new client.

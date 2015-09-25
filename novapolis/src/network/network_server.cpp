@@ -1,4 +1,4 @@
-/* $Id: network_server.cpp 26975 2014-10-07 17:32:29Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -35,12 +35,21 @@
 
 #include "../safeguards.h"
 
+#include "luuk.h"
+#include "luuk_db.h"
+#include "luuk_goal.h"
+#include "luuk_msg.h"
 
 /* This file handles all the server-commands */
 
 DECLARE_POSTFIX_INCREMENT(ClientID)
 /** The identifier counter for new clients (is never decreased) */
 static ClientID _network_client_id = CLIENT_ID_FIRST;
+
+void SetNetworkClientId(int id)
+{
+	_network_client_id = (ClientID)id;
+}
 
 /** Make very sure the preconditions given in network_type.h are actually followed */
 assert_compile(MAX_CLIENT_SLOTS > MAX_CLIENTS);
@@ -290,6 +299,8 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::CloseConnection(NetworkRecvSta
 
 	NetworkAdminClientError(this->client_id, NETWORK_ERROR_CONNECTION_LOST);
 	DEBUG(net, 1, "Closed client connection %d", this->client_id);
+	if (HasBit(_settings_client.network.allow_save_replay, LSRQUIT)) DB_Log(DBLQUIT, this->GetInfo());
+	CV_ResetmeCheck();
 
 	/* We just lost one client :( */
 	if (this->status >= STATUS_AUTHORIZED) _network_game_info.clients_on--;
@@ -922,7 +933,9 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_JOIN(Packet *p)
 	/* join another company does not affect these values */
 	switch (playas) {
 		case COMPANY_NEW_COMPANY: // New company
-			if (Company::GetNumItems() >= _settings_client.network.max_companies) {
+			if (Company::GetNumItems() >= _settings_client.network.max_companies
+				|| (_settings_client.network.allow_resetme && DB_IsSpectator(this->client_address)))
+			{
 				return this->SendError(NETWORK_ERROR_FULL);
 			}
 			break;
@@ -932,7 +945,11 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_JOIN(Packet *p)
 			}
 			break;
 		default: // Join another company (companies 1-8 (index 0-7))
-			if (!Company::IsValidHumanID(playas)) {
+			if (!Company::IsValidHumanID(playas)
+				|| (_settings_client.network.allow_resetme && DB_IsSpectator(this->client_address))
+				|| (_settings_client.network.max_coop_players != 0 && _settings_client.network.max_coop_players <= CV_GetClientCount(playas))
+				)
+			{
 				return this->SendError(NETWORK_ERROR_COMPANY_MISMATCH);
 			}
 			break;
@@ -953,6 +970,8 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_JOIN(Packet *p)
 	strecpy(ci->client_name, name, lastof(ci->client_name));
 	ci->client_playas = playas;
 	ci->client_lang = client_lang;
+	ci->player_activity = 0;
+	ci->last_activity = _date;
 	DEBUG(desync, 1, "client: %08x; %02x; %02x; %02x", _date, _date_fract, (int)ci->client_playas, (int)ci->index);
 
 	/* Make sure companies to which people try to join are not autocleaned */
@@ -1067,6 +1086,10 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_MAP_OK(Packet *
 			}
 		}
 
+		if (HasBit(_settings_client.network.allow_save_replay, LSRJOIN)){
+			DB_Log(DBLJOIN, this->GetInfo());
+		}
+
 		NetworkAdminClientInfo(this, true);
 
 		/* also update the new client with our max values */
@@ -1131,6 +1154,7 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_COMMAND(Packet 
 	}
 
 	if (cp.cmd == CMD_COMPANY_CTRL) {
+		DEBUG( net, 0, "New Company request" );
 		if (cp.p1 != 0 || cp.company != COMPANY_SPECTATOR) {
 			return this->SendError(NETWORK_ERROR_CHEATER);
 		}
@@ -1141,6 +1165,11 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_COMMAND(Packet 
 			return NETWORK_RECV_STATUS_OKAY;
 		}
 	}
+
+	ci->player_activity++; //increase command activity
+	ci->last_activity = _date; //update last activity time
+
+	if (!CV_Precommand(&cp, ci)) return NETWORK_RECV_STATUS_OKAY;
 
 	if (GetCommandFlags(cp.cmd) & CMD_CLIENT_ID) cp.p2 = this->client_id;
 
@@ -1168,6 +1197,11 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_ERROR(Packet *p
 	GetString(str, strid, lastof(str));
 
 	DEBUG(net, 2, "'%s' reported an error and is closing its connection (%s)", client_name, str);
+
+	NetworkClientInfo *ci = NetworkClientInfo::GetByClientID(this->client_id);
+	if(ci){
+		DB_Log(DBLCIERR, ci, 0, 0, 0, 0, str);
+	}
 
 	NetworkTextMessage(NETWORK_ACTION_LEAVE, CC_DEFAULT, false, client_name, NULL, strid);
 
@@ -1228,6 +1262,7 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_ACK(Packet *p)
 		this->last_token_frame = _frame_counter;
 
 		/* Execute script for, e.g. MOTD */
+		CV_Join(this->GetInfo());
 		IConsoleCmdExec("exec scripts/on_server_connect.scr 0");
 	}
 
@@ -1254,6 +1289,13 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_ACK(Packet *p)
 	return NETWORK_RECV_STATUS_OKAY;
 }
 
+void NetworkServerSendBroadChatIRC(const char * msg)
+{
+	NetworkClientSocket *cs;
+	FOR_ALL_CLIENT_SOCKETS(cs) {
+		cs->SendChat(NETWORK_ACTION_CHAT, CLIENT_ID_SERVER, false, msg, 0);
+	}
+}
 
 /**
  * Send an actual chat message.
@@ -1277,8 +1319,6 @@ void NetworkServerSendChat(NetworkAction action, DestType desttype, int dest, co
 				ci = NetworkClientInfo::GetByClientID(from_id);
 				/* Display the text locally, and that is it */
 				if (ci != NULL) {
-					NetworkTextMessage(action, GetDrawStringCompanyColour(ci->client_playas), false, ci->client_name, msg, data);
-
 					if (_settings_client.network.server_admin_chat) {
 						NetworkAdminChat(action, desttype, from_id, msg, data, from_admin);
 					}
@@ -1301,7 +1341,7 @@ void NetworkServerSendChat(NetworkAction action, DestType desttype, int dest, co
 					if (ci != NULL && ci_to != NULL) {
 						NetworkTextMessage(action, GetDrawStringCompanyColour(ci->client_playas), true, ci_to->client_name, msg, data);
 					}
-				} else {
+				} else if (dest != CLIENT_ID_SERVER) {
 					FOR_ALL_CLIENT_SOCKETS(cs) {
 						if (cs->client_id == from_id) {
 							cs->SendChat(action, (ClientID)dest, true, msg, data);
@@ -1363,16 +1403,12 @@ void NetworkServerSendChat(NetworkAction action, DestType desttype, int dest, co
 			DEBUG(net, 0, "[server] received unknown chat destination type %d. Doing broadcast instead", desttype);
 			/* FALL THROUGH */
 		case DESTTYPE_BROADCAST:
+			if (action == NETWORK_ACTION_CHAT) CV_SendIRC(msg, from_id);
 			FOR_ALL_CLIENT_SOCKETS(cs) {
 				cs->SendChat(action, from_id, false, msg, data);
 			}
 
 			NetworkAdminChat(action, desttype, from_id, msg, data, from_admin);
-
-			ci = NetworkClientInfo::GetByClientID(from_id);
-			if (ci != NULL) {
-				NetworkTextMessage(action, GetDrawStringCompanyColour(ci->client_playas), false, ci->client_name, msg, data);
-			}
 			break;
 	}
 }
@@ -1400,6 +1436,11 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_CHAT(Packet *p)
 		case NETWORK_ACTION_CHAT:
 		case NETWORK_ACTION_CHAT_CLIENT:
 		case NETWORK_ACTION_CHAT_COMPANY:
+			if ( !ChatCommandCheck(msg, ci, false, 0, false, false) ) break;
+			//tile = action, p1= desttype, p2 = dest, cmd = from_id, text = msg
+			if (HasBit(_settings_client.network.allow_save_replay, LSRCHAT) && this->client_id != CLIENT_ID_SERVER && action != NETWORK_ACTION_GIVE_MONEY) {
+				DB_Log(DBLCHAT, ci, (int)action, (int)desttype, (int)dest, 0, msg);
+			}
 			NetworkServerSendChat(action, desttype, dest, msg, this->client_id, data);
 			break;
 		default:
@@ -1422,7 +1463,15 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_SET_PASSWORD(Pa
 	p->Recv_string(password, sizeof(password));
 	ci = this->GetInfo();
 
-	NetworkServerSetCompanyPassword(ci->client_playas, password);
+	if (_settings_client.network.password_mandatory && StrEmpty(password)) {
+		CV_ClientMessage(MSG_PW_MANDATORY, ci->client_id);
+	}
+	else if (Company::IsValidID(ci->client_playas)) {
+		NetworkServerSetCompanyPassword(ci->client_playas, password);
+	}
+	else {
+		CV_ClientMessage(MSG_PW_FAIL, ci->client_id);
+	}
 	return NETWORK_RECV_STATUS_OKAY;
 }
 
@@ -1441,14 +1490,7 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_SET_NAME(Packet
 
 	if (this->HasClientQuit()) return NETWORK_RECV_STATUS_CONN_LOST;
 
-	if (ci != NULL) {
-		/* Display change */
-		if (NetworkFindName(client_name, lastof(client_name))) {
-			NetworkTextMessage(NETWORK_ACTION_NAME_CHANGE, CC_DEFAULT, false, ci->client_name, client_name);
-			strecpy(ci->client_name, client_name, lastof(ci->client_name));
-			NetworkUpdateClientInfo(ci->client_id);
-		}
-	}
+	CV_ChangeName(ci, client_name);
 	return NETWORK_RECV_STATUS_OKAY;
 }
 
@@ -1497,8 +1539,32 @@ NetworkRecvStatus ServerNetworkGameSocketHandler::Receive_CLIENT_MOVE(Packet *p)
 			DEBUG(net, 2, "[move] wrong password from client-id #%d for company #%d", this->client_id, company_id + 1);
 			return NETWORK_RECV_STATUS_OKAY;
 		}
+		//disable move to cb server company
+		if (_settings_client.network.goal == CITYBUILDER && company_id == COMPANY_FIRST) {
+			return NETWORK_RECV_STATUS_OKAY;
+		}
 	}
 
+	if (_settings_client.network.allow_resetme && company_id != COMPANY_SPECTATOR) {
+		uint specSeconds = DB_SpectatorSeconds(this->client_address.GetHostname());
+		if(specSeconds > 0){
+			CV_ClientMessage(MSG_RESETME_BAN, this->client_id, "T", specSeconds);
+			return NETWORK_RECV_STATUS_OKAY;
+		}
+	}
+	if (_settings_client.network.max_coop_players != 0 && Company::IsValidHumanID(company_id)
+		&& CV_GetClientCount(company_id) >= _settings_client.network.max_coop_players)
+	{
+		CV_ClientMessage(MSG_ONLY_ONE, this->client_id);
+		return NETWORK_RECV_STATUS_OKAY;
+	}
+	/*if(true){
+		NetworkClientInfo *ci = NetworkClientInfo::GetByClientID(client_id);
+		if(ci->player_id == 0) {
+			CV_ClientMessage("Only registered", this->client_id);
+			return NETWORK_RECV_STATUS_OKAY;
+		}
+	}*/
 	/* if we get here we can move the client */
 	NetworkServerDoMove(this->client_id, company_id);
 	return NETWORK_RECV_STATUS_OKAY;
@@ -1608,6 +1674,7 @@ void NetworkUpdateClientInfo(ClientID client_id)
 
 	DEBUG(desync, 1, "client: %08x; %02x; %02x; %04x", _date, _date_fract, (int)ci->client_playas, client_id);
 
+	if (HasBit(_settings_client.network.allow_save_replay, LSRCLIENT)) DB_Log(DBLUPD, ci);
 	FOR_ALL_CLIENT_SOCKETS(cs) {
 		cs->SendClientInfo(ci);
 	}
@@ -1666,14 +1733,21 @@ static void NetworkAutoCleanCompanies()
 	FOR_ALL_COMPANIES(c) {
 		/* Skip the non-active once */
 		if (c->is_ai) continue;
+		if (_settings_client.network.goal == CITYBUILDER && c->index == COMPANY_FIRST) continue;
 
 		if (!clients_in_company[c->index]) {
 			/* The company is empty for one month more */
-			_network_company_states[c->index].months_empty++;
+			if (c->saved > 0) {
+				if(c->saved != 255) CV_SavedDec(c->index);
+			}
+			else {
+				_network_company_states[c->index].months_empty++;
+			}
 
 			/* Is the company empty for autoclean_unprotected-months, and is there no protection? */
 			if (_settings_client.network.autoclean_unprotected != 0 && _network_company_states[c->index].months_empty > _settings_client.network.autoclean_unprotected && StrEmpty(_network_company_states[c->index].password)) {
 				/* Shut the company down */
+				CB_ResetCompanyStuff(c->index);
 				DoCommandP(0, 2 | c->index << 16, CRR_AUTOCLEAN, CMD_COMPANY_CTRL);
 				IConsolePrintF(CC_DEFAULT, "Auto-cleaned company #%d with no password", c->index + 1);
 			}
@@ -1688,6 +1762,7 @@ static void NetworkAutoCleanCompanies()
 			/* Is the company empty for autoclean_novehicles-months, and has no vehicles? */
 			if (_settings_client.network.autoclean_novehicles != 0 && _network_company_states[c->index].months_empty > _settings_client.network.autoclean_novehicles && vehicles_in_company[c->index] == 0) {
 				/* Shut the company down */
+				CB_ResetCompanyStuff(c->index);
 				DoCommandP(0, 2 | c->index << 16, CRR_AUTOCLEAN, CMD_COMPANY_CTRL);
 				IConsolePrintF(CC_DEFAULT, "Auto-cleaned company #%d with no vehicles", c->index + 1);
 			}
@@ -1923,12 +1998,14 @@ void NetworkServer_Tick(bool send_frame)
 	}
 
 	/* See if we need to advertise */
+	CV_Frame();
 	NetworkUDPAdvertise();
 }
 
 /** Yearly "callback". Called whenever the year changes. */
 void NetworkServerYearlyLoop()
 {
+	CV_YearlyLoop();
 	NetworkCheckRestartMap();
 	NetworkAdminUpdate(ADMIN_FREQUENCY_ANUALLY);
 }
@@ -1939,6 +2016,7 @@ void NetworkServerMonthlyLoop()
 	NetworkAutoCleanCompanies();
 	NetworkAdminUpdate(ADMIN_FREQUENCY_MONTHLY);
 	if ((_cur_month % 3) == 0) NetworkAdminUpdate(ADMIN_FREQUENCY_QUARTERLY);
+	CV_MonthlyLoop();
 }
 
 /** Daily "callback". Called whenever the date changes. */
@@ -2037,6 +2115,9 @@ void NetworkServerDoMove(ClientID client_id, CompanyID company_id)
 	/* No need to waste network resources if the client is in the company already! */
 	if (ci->client_playas == company_id) return;
 
+	CV_ClientToCompany(ci, company_id);
+	CV_CompanySanityCheck(ci);
+	CV_ResetmeCheck();
 	ci->client_playas = company_id;
 
 	if (client_id == CLIENT_ID_SERVER) {
@@ -2203,6 +2284,7 @@ void NetworkServerNewCompany(const Company *c, NetworkClientInfo *ci)
 		   We need to send Admin port update here so that they first know about the new company
 		   and then learn about a possibly joining client (see FS#6025) */
 		NetworkServerSendChat(NETWORK_ACTION_COMPANY_NEW, DESTTYPE_BROADCAST, 0, "", ci->client_id, c->index + 1);
+		CV_NewComp(ci);
 	}
 }
 

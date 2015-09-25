@@ -1,4 +1,4 @@
-/* $Id: town_cmd.cpp 27105 2015-01-01 21:25:42Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -51,6 +51,11 @@
 #include "table/town_land.h"
 
 #include "safeguards.h"
+
+#include "network/luuk.h"
+#include "network/luuk_goal.h"
+#include "network/luuk_cb.h"
+#include "settings_type.h"
 
 TownID _new_town_id;
 uint32 _town_cargoes_accepted; ///< Bitmap of all cargoes accepted by houses.
@@ -181,7 +186,7 @@ enum TownGrowthResult {
 //	GROWTH_SEARCH_RUNNING >=  1
 };
 
-static bool BuildTownHouse(Town *t, TileIndex tile);
+static bool BuildTownHouse(Town *t, TileIndex tile, bool delbuilding2 = true);
 static Town *CreateRandomTown(uint attempts, uint32 townnameparts, TownSize size, bool city, TownLayout layout);
 
 static void TownDrawHouseLift(const TileInfo *ti)
@@ -400,6 +405,7 @@ void UpdateAllTownVirtCoords()
 static void ChangePopulation(Town *t, int mod)
 {
 	t->cache.population += mod;
+	CB_TownReqSomethingMsg(t);
 	InvalidateWindowData(WC_TOWN_VIEW, t->index); // Cargo requirements may appear/vanish for small populations
 	t->UpdateVirtCoord();
 
@@ -539,7 +545,16 @@ static void TileLoop_Town(TileIndex tile)
 		ClearTownHouse(t, tile);
 
 		/* Rebuild with another house? */
-		if (GB(r, 24, 8) >= 12) BuildTownHouse(t, tile);
+		if (GB(r, 24, 8) >= 12) {
+			if (t->rebuilded_house_count < 3) {
+				t->rebuilded_house_count++;
+				BuildTownHouse(t, tile, false);
+			}
+			else {
+				t->rebuilded_house_count = 0;
+				BuildTownHouse(t, tile, true);
+			}
+		}
 	}
 
 	cur_company.Restore();
@@ -1531,6 +1546,8 @@ static void DoCreateTown(Town *t, TileIndex tile, uint32 townnameparts, TownSize
 
 	t->fund_buildings_months = 0;
 
+	CV_TownLoad(t); //CB
+
 	for (uint i = 0; i != MAX_COMPANIES; i++) t->ratings[i] = RATING_INITIAL;
 
 	t->have_ratings = 0;
@@ -1558,6 +1575,18 @@ static void DoCreateTown(Town *t, TileIndex tile, uint32 townnameparts, TownSize
 	t->larger_town = city;
 
 	int x = (int)size * 16 + 3;
+	/* GOAL BEGIN */
+	if (_settings_client.network.goal == CITYBUILDER || _settings_client.network.generate_cb_town) {
+		// we only have small towns (up to 50)
+		if (_settings_game.game_creation.landscape == LT_TROPIC || _settings_game.game_creation.landscape == LT_ARCTIC) {
+			x += 8;
+		}
+		else {
+			x += 4;
+		}
+	}
+	/* GOAL END */
+
 	if (size == TSZ_RANDOM) x = (Random() & 0xF) + 8;
 	/* Don't create huge cities when founding town in-game */
 	if (city && (!manual || _game_mode == GM_EDITOR)) x *= _settings_game.economy.initial_city_size;
@@ -1581,7 +1610,7 @@ static void DoCreateTown(Town *t, TileIndex tile, uint32 townnameparts, TownSize
  * @param tile tile to check
  * @return error value or zero cost
  */
-static CommandCost TownCanBePlacedHere(TileIndex tile)
+static CommandCost TownCanBePlacedHere(TileIndex tile, bool city)
 {
 	/* Check if too close to the edge of map */
 	if (DistanceFromEdge(tile) < 12) {
@@ -1596,6 +1625,30 @@ static CommandCost TownCanBePlacedHere(TileIndex tile)
 	/* Can only build on clear flat areas, possibly with trees. */
 	if ((!IsTileType(tile, MP_CLEAR) && !IsTileType(tile, MP_TREES)) || !IsTileFlat(tile)) {
 		return_cmd_error(STR_ERROR_SITE_UNSUITABLE);
+	}
+
+	// if its a citybuilder server we only want desert cities
+	// (NOTE: this adds extra map generation time!)
+	if (_settings_client.network.goal == CITYBUILDER || _settings_client.network.generate_cb_town) {
+		/* Check distance to all other towns in CB. */
+		if (IsCloseToTown(tile, _settings_client.network.town_distance)) {
+			return_cmd_error(STR_ERROR_TOO_CLOSE_TO_ANOTHER_TOWN);
+		}
+
+		switch (_settings_game.game_creation.landscape) {
+			case LT_TROPIC:
+				if((!city && GetTropicZone(tile) != TROPICZONE_DESERT) || (city && GetTropicZone(tile) != TROPICZONE_RAINFOREST)){
+					return_cmd_error(STR_ERROR_SITE_UNSUITABLE);
+				}
+				break;
+			case LT_ARCTIC:
+				if((city && TileHeight(tile) >= GetSnowLine()) || (!city && TileHeight(tile) < GetSnowLine())){
+					return_cmd_error(STR_ERROR_SITE_UNSUITABLE);
+				}
+				break;
+			default:
+				break;
+		}
 	}
 
 	return CommandCost(EXPENSES_OTHER);
@@ -1667,7 +1720,7 @@ CommandCost CmdFoundTown(TileIndex tile, DoCommandFlag flags, uint32 p1, uint32 
 	if (!Town::CanAllocateItem()) return_cmd_error(STR_ERROR_TOO_MANY_TOWNS);
 
 	if (!random) {
-		CommandCost ret = TownCanBePlacedHere(tile);
+		CommandCost ret = TownCanBePlacedHere(tile, city);
 		if (ret.Failed()) return ret;
 	}
 
@@ -1722,6 +1775,7 @@ CommandCost CmdFoundTown(TileIndex tile, DoCommandFlag flags, uint32 p1, uint32 
 
 			AddTileNewsItem(STR_NEWS_NEW_TOWN, NT_INDUSTRY_OPEN, tile, cn);
 			AI::BroadcastNewEvent(new ScriptEventTownFounded(t->index));
+			CV_FoundTown(t);
 			Game::NewEvent(new ScriptEventTownFounded(t->index));
 		}
 	}
@@ -1860,7 +1914,7 @@ static Town *CreateRandomTown(uint attempts, uint32 townnameparts, TownSize size
 		}
 
 		/* Make sure town can be placed here */
-		if (TownCanBePlacedHere(tile).Failed()) continue;
+		if (TownCanBePlacedHere(tile, city).Failed()) continue;
 
 		/* Allocate a town struct */
 		Town *t = new Town(tile);
@@ -1906,16 +1960,21 @@ bool GenerateTowns(TownLayout layout)
 
 	SetGeneratingWorldProgress(GWP_TOWN, total);
 
+	TownSize tSize = TSZ_RANDOM;
+
 	/* First attempt will be made at creating the suggested number of towns.
 	 * Note that this is really a suggested value, not a required one.
 	 * We would not like the system to lock up just because the user wanted 100 cities on a 64*64 map, would we? */
 	do {
 		bool city = (_settings_game.economy.larger_towns != 0 && Chance16(1, _settings_game.economy.larger_towns));
+		if (_settings_client.network.goal == CITYBUILDER || _settings_client.network.generate_cb_town) {
+			tSize = city ? TSZ_MEDIUM : TSZ_SMALL;
+		}
 		IncreaseGeneratingWorldProgress(GWP_TOWN);
 		/* Get a unique name for the town. */
 		if (!GenerateTownName(&townnameparts, &town_names)) continue;
 		/* try 20 times to create a random-sized town for the first loop. */
-		if (CreateRandomTown(20, townnameparts, TSZ_RANDOM, city, layout) != NULL) current_number++; // If creation was successful, raise a flag.
+		if (CreateRandomTown(20, townnameparts, tSize, city, layout) != NULL) current_number++; // If creation was successful, raise a flag.
 	} while (--total);
 
 	town_names.clear();
@@ -1925,7 +1984,7 @@ bool GenerateTowns(TownLayout layout)
 	/* If current_number is still zero at this point, it means that not a single town has been created.
 	 * So give it a last try, but now more aggressive */
 	if (GenerateTownName(&townnameparts) &&
-			CreateRandomTown(10000, townnameparts, TSZ_RANDOM, _settings_game.economy.larger_towns != 0, layout) != NULL) {
+			CreateRandomTown(10000, townnameparts, tSize, _settings_game.economy.larger_towns != 0, layout) != NULL) {
 		return true;
 	}
 
@@ -2194,7 +2253,7 @@ static bool CheckTownBuild2x2House(TileIndex *tile, Town *t, int maxz, bool nosl
  * @param tile where the house will be built
  * @return false iff no house can be built at this tile
  */
-static bool BuildTownHouse(Town *t, TileIndex tile)
+static bool BuildTownHouse(Town *t, TileIndex tile, bool delbuilding2)
 {
 	/* forbidden building here by town layout */
 	if (!TownLayoutAllowsHouseHere(t, tile)) return false;
@@ -2334,7 +2393,42 @@ static bool BuildTownHouse(Town *t, TileIndex tile)
 			}
 		}
 
+		bool delbuilding = false;
+		if (_settings_client.network.goal == CITYBUILDER) {
+			//dont kill houses changing animation
+			if (t->cache.population >= 200 && !IsTileType(tile, MP_HOUSE) && delbuilding2) {
+				if (t->larger_town) {
+					if (t->cache.population >= 2000 && t->cache.population >= (CV_GetMaxTownSize() * 2)) {
+						delbuilding = true; //delete if pop exceeds limit
+					}
+				}
+				else {
+					delbuilding = !t->growing; //if growing, dont delete, if not, delete
+				}
+			}
+		}
+
 		MakeTownHouse(tile, t, construction_counter, construction_stage, house, random_bits);
+
+		/* GOAL BEGIN */
+		if (_settings_client.network.goal == CITYBUILDER) {
+			//check for borders
+			if(!delbuilding && _settings_client.network.town_growth_borders){
+				//DistMax >= SQRT(zone_radius) + borders => (DistMax - borders)^2 => zone_radius
+				uint32 distMax = (uint32)max((int)(DistanceMax(t->xy, tile) - _settings_client.network.town_growth_borders_size), 0);
+				if((distMax * distMax) >= t->cache.squared_town_zone_radius[0]){
+					delbuilding = true; //delete, if outside borders
+				}
+			}
+			if(delbuilding){
+				CompanyByte old_company = _current_company; //CompanyID
+				_current_company = COMPANY_FIRST;
+				DoCommandP(tile, 0, 0, CMD_LANDSCAPE_CLEAR);
+				_current_company = old_company;
+			}
+		}
+		/* GOAL END */
+
 		UpdateTownRadius(t);
 		UpdateTownCargoes(t, tile);
 
@@ -3126,6 +3220,12 @@ static void UpdateTownAmounts(Town *t)
 	for (CargoID i = 0; i < NUM_CARGO; i++) t->supplied[i].NewMonth();
 	for (int i = TE_BEGIN; i < TE_END; i++) t->received[i].NewMonth();
 	if (t->fund_buildings_months != 0) t->fund_buildings_months--;
+
+	/* CB GOAL BEGIN - CB stuff only in CB, update storage only for towns, not cities */
+	if(_settings_client.network.goal == CITYBUILDER && !t->larger_town){
+		CB_UpdateTownStorage(t);
+	}
+	/* CB GOAL END */
 
 	SetWindowDirty(WC_TOWN_VIEW, t->index);
 }

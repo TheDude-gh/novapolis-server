@@ -1,4 +1,4 @@
-/* $Id: debug.h 26195 2014-01-02 08:45:28Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -53,6 +53,9 @@
 	extern int _debug_gamelog_level;
 	extern int _debug_desync_level;
 	extern int _debug_console_level;
+	extern int _debug_database_level;
+	extern int _debug_ircbot_level;
+	extern int _debug_chatcommand_level;
 #ifdef RANDOM_DEBUG
 	extern int _debug_random_level;
 #endif

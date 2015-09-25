@@ -1,4 +1,4 @@
-/* $Id: game_instance.cpp 26893 2014-09-21 16:20:48Z fonsinchen $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -200,6 +200,7 @@ void GameInstance::RegisterAPI()
 	SQGSTown_Register(this->engine);
 	SQGSTownEffectList_Register(this->engine);
 	SQGSTownList_Register(this->engine);
+	SQGSTownCargoReq_Register(this->engine);
 	SQGSTunnel_Register(this->engine);
 	SQGSVehicle_Register(this->engine);
 	SQGSVehicleList_Register(this->engine);

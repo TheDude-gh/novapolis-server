@@ -1,4 +1,4 @@
-/* $Id: command.cpp 26802 2014-09-07 16:12:58Z alberth $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -28,6 +28,7 @@
 #include "object_base.h"
 
 #include "table/strings.h"
+#include "network/luuk_db.h"
 
 #include "safeguards.h"
 
@@ -710,6 +711,9 @@ CommandCost DoCommandPInternal(TileIndex tile, uint32 p1, uint32 p2, uint32 cmd,
 	}
 #endif /* ENABLE_NETWORK */
 	DEBUG(desync, 1, "cmd: %08x; %02x; %02x; %06x; %08x; %08x; %08x; \"%s\" (%s)", _date, _date_fract, (int)_current_company, tile, p1, p2, cmd & ~CMD_NETWORK_COMMAND, text, GetCommandName(cmd));
+	if (HasBit(_settings_client.network.allow_save_replay, LSRCOMMINT)){
+		DB_Log(DBLCOMMI, NULL, (int)tile, (int)p1, (int)p2, (int)(cmd & 255), text);
+	}
 
 	/* Actually try and execute the command. If no cost-type is given
 	 * use the construction one */

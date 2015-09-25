@@ -1,4 +1,4 @@
-/* $Id: industry_cmd.cpp 26879 2014-09-21 11:24:51Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -45,6 +45,7 @@
 #include "table/strings.h"
 #include "table/industry_land.h"
 #include "table/build_industry.h"
+#include "network/luuk.h"
 
 #include "safeguards.h"
 
@@ -1927,6 +1928,7 @@ CommandCost CmdBuildIndustry(TileIndex tile, DoCommandFlag flags, uint32 p1, uin
 
 	if ((flags & DC_EXEC) && ind != NULL && _game_mode != GM_EDITOR) {
 		AdvertiseIndustryOpening(ind);
+		CV_Factory(indspec, ind);
 	}
 
 	return CommandCost(EXPENSES_OTHER, indspec->GetConstructionCost());
@@ -2122,7 +2124,7 @@ void GenerateIndustries()
 		if (force_at_least_one[it]) num_forced++;
 	}
 
-	uint total_amount = GetNumberOfIndustries();
+	uint total_amount = GetNumberOfIndustries() * _settings_client.network.extra_industries;
 	if (total_prob == 0 || total_amount < num_forced) {
 		/* Only place the forced ones */
 		total_amount = num_forced;

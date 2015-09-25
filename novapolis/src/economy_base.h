@@ -1,4 +1,4 @@
-/* $Id: economy_base.h 25011 2013-02-17 14:50:54Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -28,6 +28,7 @@ struct CargoPayment : CargoPaymentPool::PoolItem<&_cargo_payment_pool> {
 	Money route_profit;    ///< The amount of money to add/remove from the bank account
 	Money visual_profit;   ///< The visual profit to show
 	Money visual_transfer; ///< The transfer credits to be shown
+	Money visual_profit_direct;///< The visual profit to show
 
 	/* Unsaved variables */
 	Company *owner;            ///< The owner of the vehicle

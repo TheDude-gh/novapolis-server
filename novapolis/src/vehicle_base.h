@@ -1,4 +1,4 @@
-/* $Id: vehicle_base.h 26864 2014-09-20 15:46:44Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -270,6 +270,11 @@ public:
 	NewGRFCache grf_cache;              ///< Cache of often used calculated NewGRF values
 	VehicleCache vcache;                ///< Cache of often used vehicle values.
 
+	Money profit_this_year_direct;      ///< Profit this year << 8, low 8 bits are fract
+	Money profit_last_year_direct;      ///< Profit last year << 8, low 8 bits are fract
+	bool replaced;                      ///< Vehicle was replaced
+	TileIndex tile_from_depot;          ///< Original depot
+
 	Vehicle(VehicleType type = VEH_INVALID);
 
 	void PreDestructor();
@@ -512,7 +517,7 @@ public:
 	 * @return the vehicle's profit last year
 	 */
 	Money GetDisplayProfitLastYear() const { return (this->profit_last_year >> 8); }
-
+	Money GetDisplayProfitLastYearDirect() const { return (this->profit_last_year_direct >> 8); }
 	void SetNext(Vehicle *next);
 
 	/**

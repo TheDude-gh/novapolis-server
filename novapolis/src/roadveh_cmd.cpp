@@ -1,4 +1,4 @@
-/* $Id: roadveh_cmd.cpp 27190 2015-03-16 20:01:14Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -320,6 +320,9 @@ CommandCost CmdBuildRoadVehicle(TileIndex tile, DoCommandFlag flags, const Engin
 		AddArticulatedParts(v);
 		v->InvalidateNewGRFCacheOfChain();
 
+		v->replaced = false;
+		v->tile_from_depot = tile;
+
 		/* Call various callbacks after the whole consist has been constructed */
 		for (RoadVehicle *u = v; u != NULL; u = u->Next()) {
 			u->cargo_cap = u->GetEngine()->DetermineCapacity(u);
@@ -546,6 +549,10 @@ uint RoadVehicle::Crash(bool flooded)
 		}
 	}
 	this->crashed_ctr = flooded ? 2000 : 1; // max 2220, disappear pretty fast when flooded
+	Company *c = Company::GetIfValid(this->owner);
+	if (c) {
+		c->crashed_rvs++;
+	}
 	return pass;
 }
 
@@ -1665,6 +1672,7 @@ void RoadVehicle::OnNewDay()
 	CommandCost cost(EXPENSES_ROADVEH_RUN, this->GetRunningCost() * this->running_ticks / (DAYS_IN_YEAR * DAY_TICKS));
 
 	this->profit_this_year -= cost.GetCost();
+	this->profit_this_year_direct -= cost.GetCost();
 	this->running_ticks = 0;
 
 	SubtractMoneyFromCompanyFract(this->owner, cost);

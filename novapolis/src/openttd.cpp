@@ -1,4 +1,4 @@
-/* $Id: openttd.cpp 26828 2014-09-16 17:14:07Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -59,6 +59,9 @@
 #include "misc/getoptdata.h"
 #include "game/game.hpp"
 #include "game/game_config.hpp"
+#include "network/luuk.h"
+#include "network/luuk_goal.h"
+#include "network/luuk_cb.h"
 #include "town.h"
 #include "subsidy_func.h"
 #include "gfx_layout.h"
@@ -798,6 +801,9 @@ int openttd_main(int argc, char *argv[])
 
 		NetworkStartDebugLog(NetworkAddress(debuglog_conn, rport));
 	}
+	if (dedicated) {
+		CV_StartOpenTTD( );
+	}
 #endif /* ENABLE_NETWORK */
 
 	if (!HandleBootstrap()) {
@@ -873,6 +879,9 @@ int openttd_main(int argc, char *argv[])
 	}
 
 	/* Reset windowing system, stop drivers, free used memory, ... */
+	if (dedicated) {
+		CV_StopOpenTTD( );
+	}
 	ShutdownGame();
 	goto exit_normal;
 
@@ -929,9 +938,14 @@ static void MakeNewGameDone()
 
 	/* In a dedicated server, the server does not play */
 	if (!VideoDriver::GetInstance()->HasGUI()) {
-		SetLocalCompany(COMPANY_SPECTATOR);
 		if (_settings_client.gui.pause_on_newgame) DoCommandP(0, PM_PAUSED_NORMAL, 1, CMD_PAUSE);
-		IConsoleCmdExec("exec scripts/game_start.scr 0");
+		if(_settings_client.network.goal == CITYBUILDER) {
+			CB_PrepareMap();
+		}
+		else {
+			SetLocalCompany(COMPANY_SPECTATOR);
+			IConsoleCmdExec("exec scripts/game_start.scr 0");
+		}
 		return;
 	}
 
@@ -1087,6 +1101,7 @@ void SwitchToMode(SwitchMode new_mode)
 			}
 #endif /* ENABLE_NETWORK */
 			MakeNewGame(false, new_mode == SM_NEWGAME);
+			CV_AfterMapGenerationOrLoad();
 			break;
 
 		case SM_LOAD_GAME: { // Load game, Play Scenario
@@ -1097,15 +1112,23 @@ void SwitchToMode(SwitchMode new_mode)
 				SetDParamStr(0, GetSaveLoadErrorString());
 				ShowErrorMessage(STR_JUST_RAW_STRING, INVALID_STRING_ID, WL_ERROR);
 			} else {
+				CV_AfterMapGenerationOrLoad();
 				if (_saveload_mode == SLD_LOAD_SCENARIO) {
 					/* Reset engine pool to simplify changing engine NewGRFs in scenario editor. */
 					EngineOverrideManager::ResetToCurrentNewGRFConfig();
 				}
-				/* Update the local company for a loaded game. It is either always
-				 * company #1 (eg 0) or in the case of a dedicated server a spectator */
-				SetLocalCompany(_network_dedicated ? COMPANY_SPECTATOR : COMPANY_FIRST);
-				/* Execute the game-start script */
-				IConsoleCmdExec("exec scripts/game_start.scr 0");
+				if (_settings_client.network.goal == CITYBUILDER) {
+					CB_PrepareMap();
+				}
+				else {
+					/* Update the local company for a loaded game. It is either always
+					 * company #1 (eg 0) or in the case of a dedicated server a spectator */
+					SetLocalCompany(_network_dedicated ? COMPANY_SPECTATOR : COMPANY_FIRST);
+					/* Execute the game-start script */
+					IConsoleCmdExec("exec scripts/game_start.scr 0");
+				}
+				CV_AfterMapLoad();
+
 				/* Decrease pause counter (was increased from opening load dialog) */
 				DoCommandP(0, PM_PAUSED_SAVELOAD, 0, CMD_PAUSE);
 #ifdef ENABLE_NETWORK
@@ -1124,6 +1147,7 @@ void SwitchToMode(SwitchMode new_mode)
 			}
 #endif /* ENABLE_NETWORK */
 			MakeNewGame(true, true);
+			CV_AfterMapGenerationOrLoad();
 			break;
 
 		case SM_LOAD_HEIGHTMAP: // Load heightmap from scenario editor

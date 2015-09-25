@@ -1,4 +1,4 @@
-/* $Id: tree_cmd.cpp 26482 2014-04-23 20:13:33Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -430,7 +430,7 @@ CommandCost CmdPlantTree(TileIndex tile, DoCommandFlag flags, uint32 p1, uint32 
 					/* Plant full grown trees in scenario editor */
 					PlantTreesOnTile(tile, treetype, 0, _game_mode == GM_EDITOR ? 3 : 0);
 					MarkTileDirtyByTile(tile);
-					if (c != NULL) c->tree_limit -= 1 << 16;
+					if (c != NULL){ c->tree_limit -= 1 << 16; c->trees++; }
 
 					/* When planting rainforest-trees, set tropiczone to rainforest in editor. */
 					if (_game_mode == GM_EDITOR && IsInsideMM(treetype, TREE_RAINFOREST, TREE_CACTUS)) {
@@ -581,8 +581,11 @@ static void TileLoopTreesDesert(TileIndex tile)
 		case TROPICZONE_DESERT:
 			if (GetTreeGround(tile) != TREE_GROUND_SNOW_DESERT) {
 				SetTreeGroundDensity(tile, TREE_GROUND_SNOW_DESERT, 3);
-				MarkTileDirtyByTile(tile);
-			}
+					MarkTileDirtyByTile(tile);
+					if (Company::IsValidHumanID(_current_company)) {
+						Company::GetIfValid(_current_company)->trees++;
+					}
+				}
 			break;
 
 		case TROPICZONE_RAINFOREST: {

@@ -1,4 +1,4 @@
-/* $Id: company_cmd.cpp 26802 2014-09-07 16:12:58Z alberth $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -38,6 +38,7 @@
 #include "story_base.h"
 
 #include "table/strings.h"
+#include "network/luuk.h"
 
 #include "safeguards.h"
 
@@ -74,6 +75,7 @@ Company::Company(uint16 name_1, bool is_ai)
 /** Destructor. */
 Company::~Company()
 {
+	CV_CompanyBankrupt(this);
 	if (CleaningPool()) return;
 
 	DeleteCompanyWindows(this->index);
@@ -575,6 +577,7 @@ Company *DoStartupNewCompany(bool is_ai, CompanyID company = INVALID_COMPANY)
 
 	AI::BroadcastNewEvent(new ScriptEventCompanyNew(c->index), c->index);
 	Game::NewEvent(new ScriptEventCompanyNew(c->index));
+	CV_CompanyLoad(c); //GOAL
 
 	return c;
 }
@@ -1080,6 +1083,7 @@ CommandCost CmdRenameCompany(TileIndex tile, DoCommandFlag flags, uint32 p1, uin
 		Company *c = Company::Get(_current_company);
 		free(c->name);
 		c->name = reset ? NULL : stredup(text);
+		CV_CompanyRenamed((int)c->index);
 		MarkWholeScreenDirty();
 		CompanyAdminUpdate(c);
 	}

@@ -1,4 +1,4 @@
-/* $Id: economy.cpp 26918 2014-09-24 20:56:52Z fonsinchen $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -56,6 +56,7 @@
 
 #include "safeguards.h"
 
+#include "network/luuk_goal.h"
 
 /* Initialize the cargo payment-pool */
 CargoPaymentPool _cargo_payment_pool("CargoPayment");
@@ -1081,6 +1082,32 @@ static Money DeliverGoods(int num_pieces, CargoID cargo_type, StationID dest, Ti
 	const CargoSpec *cs = CargoSpec::Get(cargo_type);
 	st->town->received[cs->town_effect].new_act += accepted;
 
+	/* ONLY CB - dont count valuables from the same town, if true count everything else
+	 *         - add cargo delivered to town station
+	 */
+	if (_settings_client.network.goal == CITYBUILDER
+		&& !(_settings_client.network.same_town_valuables
+			&& cargo_type == CT_VALUABLES && _settings_game.game_creation.landscape == LT_TEMPERATE
+			&& CalcClosestTownFromTile(st->xy)->xy == CalcClosestTownFromTile(source_tile)->xy))
+	{
+		//Town *dest = CalcClosestTownFromTile(st->xy);
+
+		/* check if station is in the correct distance */
+		if (!st->town->larger_town && (_settings_client.network.cb_distance_check == 0
+			|| DistanceManhattan(st->town->xy, st->xy) <= _settings_client.network.cb_distance_check))
+		{
+			st->town->new_act_cargo[cargo_type] += accepted; //add delivered cargo, only towns
+			st->town->total_act_cargo[cargo_type] += accepted;
+		}
+	}
+
+	if (cs->town_effect == TE_FOOD) {
+		st->town->food_this_month[company->index] = true;
+	}
+	if (cs->town_effect == TE_WATER) {
+		st->town->water_this_month[company->index] = true;
+	}
+
 	/* Determine profit */
 	Money profit = GetTransportedGoodsIncome(accepted, DistanceManhattan(source_tile, st->xy), days_in_transit, cargo_type);
 
@@ -1097,6 +1124,8 @@ static Money DeliverGoods(int num_pieces, CargoID cargo_type, StationID dest, Ti
 		}
 	}
 
+	company->cargo_income[cargo_type] += profit;
+	company->cargo_units[cargo_type] += num_pieces;
 	return profit;
 }
 
@@ -1158,6 +1187,28 @@ CargoPayment::~CargoPayment()
 	SubtractMoneyFromCompany(CommandCost(this->front->GetExpenseType(true), -this->route_profit));
 	this->front->profit_this_year += (this->visual_profit + this->visual_transfer) << 8;
 
+	this->front->profit_this_year_direct += this->visual_profit_direct << 8;
+
+	Company *c = Company::GetIfValid(_current_company);
+	if(c && this->route_profit != 0){
+		if (this->front->type == VEH_AIRCRAFT) {
+			c->income_air += this->route_profit;
+		}
+		if (this->front->type == VEH_TRAIN) {
+			const RailVehicleInfo *rvi = RailVehInfo(this->front->engine_type);
+			if (rvi->engclass == EC_STEAM) {
+				c->income_steam += this->route_profit;
+			}
+			//coal, oil, iron/copper ore, steel
+			if (rvi->engclass == EC_DIESEL && ((this->ct == 1 && _settings_game.game_creation.landscape != LT_TROPIC) || this->ct == 3 || this->ct == 8 || (this->ct == 9 && _settings_game.game_creation.landscape == LT_TEMPERATE ))) {
+				c->income_diesel += this->route_profit;
+			}
+		}
+		if (this->front->type == VEH_ROAD  && ((this->ct == 1 && _settings_game.game_creation.landscape != LT_TROPIC) || this->ct == 3 || this->ct == 8 || (this->ct == 9 && _settings_game.game_creation.landscape == LT_TEMPERATE ))) {
+			c->income_diesel += this->route_profit;
+		}
+	}
+
 	if (this->route_profit != 0 && IsLocalCompany() && !PlayVehicleSound(this->front, VSE_LOAD_UNLOAD)) {
 		SndPlayVehicleFx(SND_14_CASHTILL, this->front);
 	}
@@ -1187,6 +1238,10 @@ void CargoPayment::PayFinalDelivery(const CargoPacket *cp, uint count)
 	/* Handle end of route payment */
 	Money profit = DeliverGoods(count, this->ct, this->current_station, cp->SourceStationXY(), cp->DaysInTransit(), this->owner, cp->SourceSubsidyType(), cp->SourceSubsidyID());
 	this->route_profit += profit;
+
+	if (cp->SourceStationXY() == cp->LoadedAtXY()) {
+		this->visual_profit_direct += profit - cp->FeederShare();
+	}
 
 	/* The vehicle's profit is whatever route profit there is minus feeder shares. */
 	this->visual_profit += profit - cp->FeederShare(count);

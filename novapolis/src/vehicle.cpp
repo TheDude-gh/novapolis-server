@@ -1,4 +1,4 @@
-/* $Id: vehicle.cpp 27148 2015-02-14 12:53:07Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -1431,6 +1431,7 @@ void VehicleEnterDepot(Vehicle *v)
 				}
 			} else if (cost.GetCost() != 0) {
 				v->profit_this_year -= cost.GetCost() << 8;
+				v->profit_this_year_direct -= cost.GetCost() << 8;
 				if (v->owner == _local_company) {
 					ShowCostOrIncomeAnimation(v->x_pos, v->y_pos, v->z_pos, cost.GetCost());
 				}
@@ -2651,6 +2652,8 @@ void VehiclesYearlyLoop()
 
 			v->profit_last_year = v->profit_this_year;
 			v->profit_this_year = 0;
+			v->profit_last_year_direct = v->profit_this_year_direct;
+			v->profit_this_year_direct = 0;
 			SetWindowDirty(WC_VEHICLE_DETAILS, v->index);
 		}
 	}

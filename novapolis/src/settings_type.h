@@ -1,4 +1,4 @@
-/* $Id: settings_type.h 27144 2015-02-12 20:00:23Z frosch $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -266,6 +266,73 @@ struct NetworkSettings {
 	char   last_host[NETWORK_HOSTNAME_LENGTH];            ///< IP address of the last joined server
 	uint16 last_port;                                     ///< port of the last joined server
 	bool   no_http_content_downloads;                     ///< do not do content downloads over HTTP
+
+	bool   password_mandatory;                            ///< If the password is mandatory for playing
+	uint16 server_id;                                     ///< server id in db
+	int	   goal;                                          ///< goal type
+	int    subgoal;                                       ///< subgoal type
+	int64  goal_value;                                    ///< game ends with this goal value, 0 = disabled
+	uint   gs_goal_value;                                 ///< goal value of the game to pass to GS csript
+	char   db_name[25];                                   ///< name of db
+	char   db_name2[25];                                  ///< name of web db
+	char   db_user[25];                                   ///< db user
+	char   db_password[25];                               ///< db password
+	char   db_server[25];                                 ///< db IP address
+	uint   db_port;                                       ///< db port connection
+	bool   irc;                                           ///< enable irc
+	char   irc_channel[25];                               ///< join this irc channel
+	char   irc_channel_pw[25];                            ///< channel password
+	char   irc_name[25];                                  ///< using this name
+	char   irc_server[25];                                ///< irc server IP
+	char   irc_name_pw[25];                               ///< irc ident password
+	bool   irc_rainbow;                                   ///< coloured names by company in irc channel
+	bool   use_timetable;                                 ///< server use timetable
+	uint8  cv_minigoals;                                  ///< allow minigoals on server, number per company, 0 disables
+	uint8  cv_max_houses;                                 ///< allow destroy only x houses per month
+	bool   allow_register;                                ///< enable register in game
+	uint8  saveme;                                        ///< + x months before autocleaned(saveme command)
+	bool   allow_resetme;                                 ///< allow resetme command
+	uint16 resetme_ban;                                   ///< resetme new company ban in seconds
+	uint8  game_runs;                                     ///< max game runs before quit (0 = disabled)
+	uint16 game_length_years;                             ///< game length in years(0 = disabled)
+	uint16 no_new_company_last_year;                      ///< forbid new companies last xx years, 0 for disable
+	bool   buy_company;                                   ///< allow bankrupt takeovers
+	bool   best_bonus;                                    ///< allow bonus for best game in db
+	uint8  score_modifier;                                ///< multiply score
+	uint8  score_divider;                                 ///< score divider for blitz and other purposes
+	bool   relative_rank;                                 ///< enable relative ranking
+	bool   disable_canals;                                ///< disable canals and locks
+	uint8  max_coop_players;                              ///< max players in one company
+	bool   blitz_mode;                                    ///< cb enable blitz mode
+	bool   special_event;                                 ///< special event modificator
+	uint16 max_airport;                                   ///< maximum of airport per player controlled by server, 0=disabled
+	bool   private_factories;                             ///< funded industries are private
+	uint8  private_factories_area;                        ///< private area size
+	bool   first_station_protection;                      ///< cb private area around first station(first 3 months of game)
+	uint8  disable_sell_check;                            ///< disable vehicles sell check after x years, 0:disable never
+	bool   max_one_bank_in_town;                          ///< cb allow only one back and water tower per town
+	bool   disable_private_banks;                         ///< forbid owning of funded temperate banks
+	bool   same_town_valuables;                           ///< true = dont count valuables from same town in storage
+	uint8  docks_distance;                                ///< docks can be build only x tiles apart another, 0=disable check
+	bool   town_growth_borders;                           ///< cb town grows only in townzone
+	uint8  town_growth_borders_size;                      ///< cb enlarge town zone in tiles
+	uint8  cb_distance_check;                             ///< cb count only cargo delivered within this distance
+	uint16 cb_town_tiles_protection;                      ///< cb private area around claimed town
+	uint32 cb_town_pop_claim;                             ///< cb private area around claimed town
+	uint8  cb_growth_inc;                                 ///< each x years town growth will increase
+	uint8  town_storage;                                  ///< storage capacity (value x requirement)
+	bool   generate_cb_town;                              ///< generate CB like towns even when not CB game
+	uint8  town_distance;                                 ///< minimum distance between towns when placing town
+	bool   random_town_names;                             ///< random town names
+	bool   cb_hq_first;                                   ///< cb player is forced to claim town first
+	char   cb_company_name[NETWORK_COMPANY_NAME_LENGTH];  ///< name of cb server company
+	char   cb_president_name[NETWORK_CLIENT_NAME_LENGTH]; ///< name of cb server company's president
+	uint32 president_face;                                ///< face of cb company's president
+	uint32 allow_save_replay;                             ///< game log mask
+	uint8  extra_industries;                              ///< industry count multiplier
+	bool   multiple_ind_on_newgame;                       ///< Allow multiple industries after server start (when map generated without this)
+	int    max_owned_land;                                ///< max land buy per year, -1:disable
+
 #else /* ENABLE_NETWORK */
 #endif
 };

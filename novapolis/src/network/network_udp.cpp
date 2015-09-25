@@ -1,4 +1,4 @@
-/* $Id: network_udp.cpp 26486 2014-04-23 21:12:09Z rubidium $ */
+/* $Id$ */
 
 /*
  * This file is part of OpenTTD.
@@ -33,6 +33,7 @@
 #include "table/strings.h"
 
 #include "core/udp.h"
+#include "network_base.h"
 
 #include "../safeguards.h"
 
@@ -251,6 +252,19 @@ void ServerNetworkUDPSocketHandler::Receive_CLIENT_DETAIL_INFO(Packet *p, Networ
 	FOR_ALL_COMPANIES(company) {
 		/* Send the information */
 		this->SendCompanyInformation(&packet, company, &company_stats[company->index], max_cname_length);
+	}
+
+	/* UDP CLIENT ADDON */
+	FOR_ALL_COMPANIES(company) {
+		packet.Send_uint8(company->index);
+		packet.Send_uint8(company->colour);
+	}
+
+	const NetworkClientInfo *ci;
+	FOR_ALL_CLIENT_INFOS(ci){
+		packet.Send_uint8(ci->client_playas);
+		packet.Send_uint16(ci->player_id);
+		packet.Send_string(ci->client_name); //client_name
 	}
 
 	this->SendPacket(&packet, client_addr);
